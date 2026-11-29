@@ -1,0 +1,155 @@
+# Predicted vs real daily highway traffic at 4 Colorado ski areas, 2025
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Snowfall column for each ski area, in chart order (top to bottom)
+SNOW_COLUMNS = {"Loveland": "Loveland_snowfall_mm",
+                "Breckenridge": "Breckenridge_snowfall_mm",
+                "Vail": "Vail_snowfall_mm",
+                "Winter Park": "Winter_Park_snowfall_mm"}
+# Day number (0 = Jan 1) of the 1st of each month; 2025 is not a leap year
+MONTH_STARTS = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+               "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def build_table(traffic, snow, resort):
+    """Make one row per Nov-Apr traffic date for one ski area.
+
+    Date correction: I believe the snowfall file is dated one day late,
+    so traffic on a date is paired with the NEXT snowfall row (traffic on
+    Jan 10 uses the row dated Jan 11). Month and weekday come from the
+    traffic date. The last snowfall row has no next row, so it is
+    skipped. The CSV files are not changed.
+
+    Inputs: traffic and snow (DataFrames of the two files), resort (str).
+    Returns: DataFrame with date, year, month, day_of_year (0 = Jan 1),
+    weekday (0 = Sunday), cars (vehicles per day, P + S) and
+    snow (inches, from the next row).
+    """
+    rows = traffic[traffic["RESORT"] == resort]
+    # Vehicles per row = sum of the 24 hour columns
+    cars = rows["HOUR0"]
+    for h in range(1, 24):
+        cars = cars + rows["HOUR" + str(h)]
+    cars = cars.to_numpy()
+    codes = rows["COUNTDATE"].to_numpy()
+    traffic_dates = pd.to_datetime(rows["FormattedDate"]).to_numpy()
+    snow_dates = pd.to_datetime(snow["date"]).to_numpy()
+    snow_inches = snow[SNOW_COLUMNS[resort]].to_numpy() * 0.4  # mm to in
+
+    table = {"date": [], "year": [], "month": [], "day_of_year": [],
+             "weekday": [], "cars": [], "snow": []}
+    for i in range(len(snow_dates) - 1):
+        # Match by calendar date: this date's P and S rows (if any)
+        same_day = traffic_dates == snow_dates[i]
+        if same_day.sum() > 0:
+            d = codes[same_day][0]
+            month = (d // 100) - 100 * (d // 10000)
+            if month >= 11 or month <= 4:   # ski season only
+                day = d - 100 * (d // 100)
+                table["date"].append(snow_dates[i])
+                table["year"].append(d // 10000)
+                table["month"].append(month)
+                table["day_of_year"].append(MONTH_STARTS[month - 1] + day - 1)
+                table["weekday"].append(i - 7 * (i // 7))
+                table["cars"].append(cars[same_day].sum())    # P + S
+                table["snow"].append(snow_inches[i + 1])      # next row
+    return pd.DataFrame(table)
+
+
+def add_model(table):
+    """Add "normal" and "predicted" columns (vehicles per day).
+
+    normal = average 2023-2024 cars for the same month and weekday
+    (NaN if training has none). Snow effect = np.polyfit(snow,
+    cars / normal, 1) on 2023-2024 only. Snow is capped at the largest
+    training snow. predicted = normal * (slope * snow + intercept),
+    never below 0.
+
+    Input: table from build_table. Returns: the same table.
+    """
+    train = table[table["year"] <= 2024]
+    normal = np.full(len(table), np.nan)
+    for m in range(1, 13):
+        for w in range(7):
+            in_train = (train["month"] == m) & (train["weekday"] == w)
+            if in_train.sum() > 0:
+                same = (table["month"] == m) & (table["weekday"] == w)
+                normal[same] = train[in_train]["cars"].mean()
+    table["normal"] = normal
+
+    train = table[table["year"] <= 2024]   # again, now with normal
+    slope, intercept = np.polyfit(train["snow"],
+                                  train["cars"] / train["normal"], 1)
+    snow_used = np.clip(table["snow"], None, train["snow"].max())
+    predicted = table["normal"] * (slope * snow_used + intercept)
+    table["predicted"] = np.clip(predicted, 0, None)
+    return table
+
+
+def daily_2025(test, column):
+    """Return 365 daily values for 2025 (index 0 = Jan 1).
+
+    Days with no count stay NaN, so the plotted line breaks there.
+    Inputs: test (2025 rows), column (str). Returns: numpy array.
+    """
+    values = np.full(365, np.nan)
+    days = test["day_of_year"].to_numpy()
+    numbers = test[column].to_numpy()
+    for k in range(len(days)):
+        values[days[k]] = numbers[k]
+    return values
+
+
+traffic = pd.read_csv("Traffic_2023-2025_combined.csv")
+snow = pd.read_csv("ski_snowfall_2023_2025 CVS.csv")
+
+fig, axes = plt.subplots(4, 1, figsize=(11, 14), sharex=True)
+print(f"{'Resort':<14}{'Normal only miss':<19}Model miss")
+k = 0
+for resort in SNOW_COLUMNS:
+    # Model this ski area and test it on 2025
+    test = add_model(build_table(traffic, snow, resort))
+    test = test[test["year"] == 2025]
+
+    # Average percent miss; Series .mean() skips blank (NaN) days
+    normal_miss = (np.abs(test["normal"] - test["cars"])
+                   / test["cars"] * 100).mean()
+    model_miss = (np.abs(test["predicted"] - test["cars"])
+                  / test["cars"] * 100).mean()
+    normal_text = f"{normal_miss:.1f}%"
+    print(f"{resort:<14}{normal_text:<19}{model_miss:.1f}%")
+
+    # Chart for this ski area
+    plt.sca(axes[k])   # plt.* now draws on chart k
+    top = 1.1 * np.array([test["cars"].max(), test["predicted"].max()]).max()
+    plt.axvspan(120, 304, color="#f0efec")   # May 1 to end of Oct 31
+    plt.text(212, top / 2, "Off-season\n(not modeled)", ha="center",
+             color="#52514e")
+    plt.plot(np.arange(365), daily_2025(test, "cars"), color="#2a78d6",
+             linewidth=2, label="Real")
+    plt.plot(np.arange(365), daily_2025(test, "predicted"), color="#eb6834",
+             linewidth=2, label="Predicted")
+    plt.title(f"{resort}: real vs predicted traffic "
+              f"(average miss {model_miss:.0f}%)", loc="left", weight="bold")
+    plt.ylabel("Vehicles per day")
+    plt.ylim(0, top)
+    ticks = plt.gca().get_yticks()
+    plt.yticks(ticks, [f"{t:,.0f}" for t in ticks])   # 12,000 style
+    plt.ylim(0, top)   # setting ticks can stretch the axis, so reset it
+    plt.xticks(MONTH_STARTS, MONTH_NAMES)
+    plt.tick_params(labelbottom=True)   # month names on every chart
+    plt.xlim(0, 365)
+    plt.legend(loc="upper left", frameon=False, ncol=2)
+    plt.grid(True, axis="y", color="#dddddd")
+    plt.gca().spines[["top", "right"]].set_visible(False)
+    k = k + 1
+
+plt.xlabel("Month (2025)")   # bottom chart only
+plt.suptitle("Predicted vs real daily highway traffic for 4 Colorado ski "
+             "areas, 2025\nPredicted = model trained on 2023-2024. "
+             "Breaks in a line = days with no traffic count.")
+plt.tight_layout()
+plt.show()
