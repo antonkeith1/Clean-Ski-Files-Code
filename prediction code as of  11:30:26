@@ -1,0 +1,252 @@
+"""Rank four ski areas from best to worst for one date.
+
+How it works:
+1. Turn DATE into a month and a day of the week.
+2. Get forecast snow from the internet.
+3. Use past traffic and snow to predict how busy the highway will be.
+4. Give each resort points, then print them from most to fewest.
+"""
+import time
+import numpy as np
+import pandas as pd
+import requests
+
+# ===== 1. YOUR INPUT: the only line to change =====
+DATE = "2026-12-05"  # year-month-day
+
+# ===== 2. FIXED VALUES: do not change these for each run =====
+TRAFFIC_WEIGHT = 0.5  # 1 traffic point cancels 0.5 inch of snow
+HEAVY_SNOW_IN = 4.0  # this many inches on DATE prints a road warning
+CM_PER_IN = 2.54  # centimeters in 1 inch
+IN_PER_MM = 0.4  # past file: 1 mm of water is about 0.4 inch of snow
+# The four lists below are in the same resort order
+NAMES = ["Loveland", "Breckenridge", "Vail", "Winter Park"]
+LATS = [39.6814, 39.4806, 39.6054, 39.8869]  # latitude, degrees
+LONS = [-105.9192, -106.0672, -106.3565, -105.7625]  # longitude
+SNOW_COLUMNS = ["Loveland_snowfall_mm", "Breckenridge_snowfall_mm",
+                "Vail_snowfall_mm", "Winter_Park_snowfall_mm"]
+DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
+             "Friday", "Saturday"]
+# where my data files are stored on GitHub
+BASE_URL = ("https://raw.githubusercontent.com/antonkeith1/SKI-FINAL/"
+            + "0348bdd10503b2450c32c744849b0793a604ce01/")
+
+
+# ===== 3. DATE: find the month and day of the week =====
+def date_info(date_text):
+    """Return the month and weekday number (0 = Sunday) of a date.
+
+    Works from 2026-11-01 to 2027-04-30. Other text returns None, None.
+    """
+    # the start of the text, month number and days for each ski month
+    starts = ["2026-11-", "2026-12-", "2027-01-", "2027-02-", "2027-03-",
+              "2027-04-"]
+    months = [11, 12, 1, 2, 3, 4]
+    lengths = [30, 31, 31, 28, 31, 30]
+    count = 0  # days since November 1, 2026, which is a Sunday
+    # build every date in order until one matches
+    for m in range(6):
+        for day in range(1, lengths[m] + 1):
+            day_text = str(day)
+            if day < 10:
+                day_text = "0" + day_text  # 5 becomes "05"
+            if starts[m] + day_text == date_text:
+                # remainder after removing full weeks gives the weekday
+                weekday = count - 7 * (count // 7)
+                return months[m], weekday
+            count = count + 1
+    return None, None
+
+
+# ===== 4. LIVE SNOW: get the forecast from Open-Meteo =====
+def get_snow(lat, lon, date_text):
+    """Return two things: the forecast and an error message.
+
+    forecast holds "before" (inches the day before), "on" (inches on the
+    date) and "day" (1 = today, up to 16). If it fails, forecast is None.
+    If it works, the error message is empty.
+    """
+    # build the web address for this resort
+    url = ("https://api.open-meteo.com/v1/forecast?latitude=" + str(lat)
+           + "&longitude=" + str(lon)
+           + "&daily=snowfall_sum&timezone=America%2FDenver"
+           + "&past_days=1&forecast_days=16")
+    error = ""
+    for attempt in range(3):  # try up to 3 times
+        try:
+            reply = requests.get(url, timeout=30)  # wait up to 30 s
+            daily = reply.json()["daily"]
+            dates = daily["time"]  # list of dates
+            snow_cm = daily["snowfall_sum"]  # list of snow, same order
+            # start at 1 because position 0 is yesterday
+            for i in range(1, len(dates)):
+                if dates[i] == date_text:
+                    forecast = {"before": snow_cm[i - 1] / CM_PER_IN,
+                                "on": snow_cm[i] / CM_PER_IN,
+                                "day": i}
+                    return forecast, ""
+            return None, "date is outside the forecast window"
+        except Exception as err:  # something went wrong
+            error = repr(err)
+            time.sleep(3)  # wait 3 s, then try again
+    return None, error
+
+
+# ===== 5. PAST DATA: read the traffic and snowfall files =====
+def load_data():
+    """Read both files and report impossible values.
+
+    Returns the traffic table, the snow table and row_of, which says
+    what row of the snow table each date is on.
+    """
+    traffic = pd.read_csv(BASE_URL + "Traffic_2023-2025_combined.csv")
+    snow = pd.read_csv(BASE_URL + "ski_snowfall_2023_2025%20CVS.csv")
+
+    # add the 24 hourly counts in each row
+    total = 0
+    good = traffic["HOUR0"] >= 0
+    for h in range(24):
+        hour = traffic["HOUR" + str(h)]
+        good = good & (hour >= 0)  # False if blank or negative
+        total = total + hour
+    traffic["vehicles"] = total
+    traffic["day"] = pd.to_datetime(traffic["FormattedDate"])  # real dates
+    if good.sum() < len(traffic):
+        print(f"Dropped bad traffic rows: {len(traffic) - good.sum()}")
+        print(traffic[good == False]["FormattedDate"].to_numpy())
+        traffic = traffic[good]  # keep only the good rows
+
+    # report bad snow values (they are skipped later)
+    for column in SNOW_COLUMNS:
+        good = snow[column] >= 0
+        if good.sum() < len(snow):
+            print("Skipped bad snow values in " + column)
+            print(snow[good == False]["date"].to_numpy())
+
+    snow_days = pd.to_datetime(snow["date"])
+    row_of = {}
+    for i in range(len(snow)):
+        row_of[snow_days[i]] = i
+    return {"traffic": traffic, "snow": snow, "row_of": row_of}
+
+
+# ===== 6. PAST DAYS: match each day's traffic with its snow =====
+def get_past_days(data, name, column):
+    """Return lists describing one resort's past November-April days."""
+    traffic = data["traffic"]
+    one = traffic[traffic["RESORT"] == name]  # only this resort
+    # each date has 2 rows (one per direction): combine them
+    daily = one.groupby(["COUNTDATE", "day"])["vehicles"].agg(
+        ["mean", "count"])
+    totals = (daily["mean"] * daily["count"]).to_numpy()  # daily total
+    counts = daily["count"].to_numpy()  # rows found for each date
+    snow_in = data["snow"][column].to_numpy() * IN_PER_MM
+
+    months, weekdays, vehicles, snows = [], [], [], []
+    for k in range(len(totals)):
+        number, day = daily.index[k]  # number looks like 20241225
+        # 20241225 gives 202412 - 202400 = month 12
+        month = (number // 100) - 100 * (number // 10000)
+        row = data["row_of"][day]
+        winter = month >= 11 or month <= 4
+        # need both directions and a next row in the snow file
+        if winter and counts[k] == 2 and row + 1 < len(snow_in):
+            # the snow file looks one day late, so use the next row
+            if snow_in[row + 1] >= 0:
+                months.append(month)
+                weekdays.append(row - 7 * (row // 7))  # row 0 = Sunday
+                vehicles.append(totals[k])
+                snows.append(snow_in[row + 1])
+    return {"month": months, "weekday": weekdays,
+            "vehicles": vehicles, "snow": snows}
+
+
+# ===== 7. TRAFFIC SCORE: 0 (no cars) to 10 (busiest day seen) =====
+def traffic_score(days, month, weekday, forecast_snow):
+    """Predict traffic from get_past_days() output.
+
+    month: 11, 12 or 1-4. weekday: 0 = Sunday. forecast_snow: inches.
+    Traffic means highway vehicles, not skiers.
+    """
+    table = pd.DataFrame(days)
+    # normal traffic = average for the same month and weekday
+    normals = table.groupby(["month", "weekday"])["vehicles"].mean()
+
+    # compare each past day with normal (1.0 means a normal day)
+    compared = []
+    for k in range(len(days["vehicles"])):
+        normal = normals.loc[days["month"][k], days["weekday"][k]]
+        compared.append(days["vehicles"][k] / normal)
+
+    # fit a straight line: compared = slope * snow + intercept
+    past_snow = np.array(days["snow"])
+    slope, intercept = np.polyfit(past_snow, np.array(compared), 1)
+
+    # do not predict beyond the largest snowfall in the past data
+    snow = np.clip(forecast_snow, 0, past_snow.max())
+    predicted = normals.loc[month, weekday] * (slope * snow + intercept)
+    busiest = table["vehicles"].max()
+    return np.clip(10 * predicted / busiest, 0, 10)
+
+
+# ===== 8. RUN: collect results, rank them and print =====
+def main():
+    """Run the whole program for DATE."""
+    # Step A: check the date
+    month, weekday = date_info(DATE)
+    if month == None:
+        print("DATE must be YYYY-MM-DD, 2026-11-01 to 2027-04-30")
+        return
+
+    # Step B: collect results for each resort
+    data = load_data()
+    names, totals, scores, points, warnings = [], [], [], [], []
+    for r in range(len(NAMES)):
+        forecast, error = get_snow(LATS[r], LONS[r], DATE)
+        time.sleep(1)  # pause between requests
+        if error == "":
+            days = get_past_days(data, NAMES[r], SNOW_COLUMNS[r])
+            score = traffic_score(days, month, weekday, forecast["on"])
+            total = forecast["before"] + forecast["on"]
+            names.append(NAMES[r])
+            totals.append(total)
+            scores.append(score)
+            # RANKING RULE: snow adds points, traffic takes points away
+            points.append(total - TRAFFIC_WEIGHT * score)
+            day_number = forecast["day"]
+            if forecast["on"] >= HEAVY_SNOW_IN:
+                warnings.append("HEAVY SNOW at " + NAMES[r]
+                                + ": roads may be bad. Check COtrip.")
+        else:
+            warnings.append("LIVE DATA NOT AVAILABLE for " + NAMES[r]
+                            + ":\n  " + error)
+
+    # Step C: print the report
+    print("SKI DAY RANKING: " + DAY_NAMES[weekday] + " " + DATE)
+    if len(names) >= 2:
+        # forecasts closer to today are more trustworthy
+        level = "low"
+        if day_number <= 3:
+            level = "high"
+        elif day_number <= 7:
+            level = "moderate"
+        print(f"LIVE FORECAST | Confidence: {level} (day {day_number} of 16)")
+        print("-------------------------------------------------------")
+        print("Rank Resort         2-day snow (in)   Traffic (0-10)")
+        # argsort goes smallest first; the minus sign puts most points first
+        order = np.argsort(-np.array(points))
+        for place in range(len(order)):
+            k = order[place]  # position of the resort in this place
+            snow_text = f"{totals[k]:.2f}"  # 2 decimal places
+            # <5 and <15 pad the text so the columns line up
+            print(f"{place + 1:<5}{names[k]:<15}{snow_text:<18}"
+                  + f"{scores[k]:.0f}")
+        print("-------------------------------------------------------")
+    else:
+        print("NO RANKING: live data is needed for at least two resorts.")
+    for text in warnings:
+        print(text)
+    print("Weather data by Open-Meteo.com")
+
+
+main()
