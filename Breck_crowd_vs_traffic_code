@@ -1,0 +1,73 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+import matplotlib.ticker as ticker
+
+# Load traffic data and aggregate across all 24 hours and both directions (P & S)
+traffic = pd.read_csv('Traffic_2023-2025_combined.csv') 
+hour_cols = [f'HOUR{i}' for i in range(24)]
+traffic['Daily_Traffic'] = traffic[hour_cols].sum(axis=1)
+traffic['date'] = pd.to_datetime(traffic['FormattedDate'], format='%m/%d/%Y')
+daily_traffic = traffic.groupby(['RESORT', 'date'], as_index=False)['Daily_Traffic'].sum()
+
+# Load and combine Breckenridge daily crowd data (2023–2025)
+b23 = pd.read_csv('ski_crowds_daily_2023.csv')
+b23['date'] = pd.to_datetime(b23['Date'], format='%m/%d/%Y')
+b24 = pd.read_csv('breck_crowds_daily_2024.csv')
+b24['date'] = pd.to_datetime(b24['Date'], format='%Y-%m-%d')
+b25 = pd.read_csv('breck_crowds_daily_2025.csv')
+b25['date'] = pd.to_datetime(b25['Date'], format='%Y-%m-%d')
+breck_crowds = pd.concat([b23, b24, b25], ignore_index=True)
+
+# Align on full date range so missing traffic days (e.g., Jan–Apr 2024) remain visible as gaps
+full_dates = pd.DataFrame({'date': pd.date_range('2023-01-01', '2025-12-31', freq='D')})
+breck_df = full_dates.merge(breck_crowds[['date', 'Crowd_Score']], on='date', how='left') \
+                     .merge(daily_traffic[daily_traffic['RESORT'] == 'Breckenridge'][['date', 'Daily_Traffic']], on='date', how='left')
+
+# Dual y-axis plot
+plt.rcParams['figure.dpi'] = 150
+plt.rcParams['font.sans-serif'] = 'DejaVu Sans'
+
+fig, ax1 = plt.subplots(figsize=(11, 5))
+
+# Left y-axis: Daily Traffic Volume
+l1_daily, = ax1.plot(breck_df['date'], breck_df['Daily_Traffic'], color='#2ca02c', alpha=0.25, linewidth=0.8, label='Daily Traffic Volume')
+rolling_traffic = breck_df['Daily_Traffic'].rolling(window=14, center=True, min_periods=5).mean()
+l1_smooth, = ax1.plot(breck_df['date'], rolling_traffic, color='#2ca02c', linewidth=2.0, label='14-Day Avg Traffic Volume')
+ax1.set_ylabel('Daily Traffic Volume (Vehicles / Day)', color='#2ca02c', fontsize=11, fontweight='bold')
+ax1.tick_params(axis='y', labelcolor='#2ca02c')
+ax1.set_ylim(0, 18000)
+ax1.yaxis.set_major_formatter(ticker.StrMethodFormatter('{x:,.0f}'))
+ax1.grid(True, linestyle='--', alpha=0.35)
+
+# Right y-axis: Crowd Density Score
+ax2 = ax1.twinx()
+l2_daily, = ax2.plot(breck_df['date'], breck_df['Crowd_Score'], color='#d62728', alpha=0.22, linewidth=0.8, label='Daily Crowd Score (0–10)')
+rolling_crowd = breck_df['Crowd_Score'].rolling(window=14, center=True, min_periods=1).mean()
+l2_smooth, = ax2.plot(breck_df['date'], rolling_crowd, color='#d62728', linewidth=2.0, label='14-Day Avg Crowd Score')
+ax2.set_ylabel('Crowd Density Score (0–10)', color='#d62728', fontsize=11, fontweight='bold')
+ax2.tick_params(axis='y', labelcolor='#d62728')
+ax2.set_ylim(0, 10.5)
+ax2.set_yticks(range(0, 11, 2))
+
+# Format x-axis by years and quarters
+ax1.set_xlabel('Year (2023–2025)', fontsize=11)
+ax1.xaxis.set_major_locator(mdates.YearLocator())
+ax1.xaxis.set_major_formatter(mdates.DateFormatter('%Y'))
+ax1.xaxis.set_minor_locator(mdates.MonthLocator(bymonth=[4, 7, 10]))
+ax1.xaxis.set_minor_formatter(mdates.DateFormatter('%b'))
+ax1.tick_params(axis='x', which='major', labelsize=11, pad=14)
+ax1.tick_params(axis='x', which='minor', labelsize=8.5, colors='#555555')
+ax1.set_xlim(pd.Timestamp('2023-01-01'), pd.Timestamp('2025-12-31'))
+
+for yr in ['2024-01-01', '2025-01-01']:
+    ax1.axvline(pd.Timestamp(yr), color='#888888', linestyle=':', linewidth=1.1, alpha=0.7)
+
+ax1.set_title('Breckenridge: Daily Traffic Volume & Crowd Density Score Over Time (2023–2025)', fontsize=13, fontweight='bold', pad=12)
+
+lines = [l1_smooth, l1_daily, l2_smooth, l2_daily]
+ax1.legend(lines, [l.get_label() for l in lines], loc='upper right', ncol=2, frameon=True, facecolor='white', framealpha=0.92, fontsize=8.8)
+
+plt.tight_layout()
+plt.savefig('breckenridge_traffic_crowd_timeseries.png')
+plt.show()
