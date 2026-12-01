@@ -7,15 +7,14 @@ import matplotlib.ticker as ticker            #Tools for displaying numbers on t
 traffic = pd.read_csv('Traffic_2023-2025_combined.csv')             #Takes traffic data from 2023-2025 traffic csv
 hour_cols = [f'HOUR{i}' for i in range(24)]                               #List of hour columns, 0-23, with each number in range "i" being put into the hour text per column
 traffic['Daily_Traffic'] = traffic[hour_cols].sum(axis=1)                        #Adds up hour_cols across each row and stores this new value in new column "Daily_Traffic"
-traffic['date'] = pd.to_datetime(traffic['FormattedDate'], format='%m/%d/%Y')
-daily_traffic = traffic.groupby(['RESORT', 'date'], as_index=False)['Daily_Traffic'].sum()
+traffic['date'] = pd.to_datetime(traffic['FormattedDate'], format='%m/%d/%Y')      #Formats the date into something standard, by month/day/year
+daily_traffic = traffic.groupby(['RESORT', 'date'], as_index=False)['Daily_Traffic'].sum()     #Groups rows with same resort and date (groupby), adds them all into one Daily_Traffic value for each group, and keeps them as columns instead of index labels
 
-# Load combined Breckenridge daily crowd data (2023–2025)
-breck_crowds = pd.read_csv('breck_crowds_daily_2023_2025.csv')
-breck_crowds['date'] = pd.to_datetime(breck_crowds['Date'])
+breck_crowds = pd.read_csv('breck_crowds_daily_2023_2025.csv')        #Reads breck crowds compiled csv
+breck_crowds['date'] = pd.to_datetime(breck_crowds['Date'])           #Makes a "date" column of converted datetime values.
 
 # Align on full date range so missing traffic days (e.g., Jan–Apr 2024) remain visible as gaps
-full_dates = pd.DataFrame({'date': pd.date_range('2023-01-01', '2025-12-31', freq='D')})
+full_dates = pd.DataFrame({'date': pd.date_range('2023-01-01', '2025-12-31', freq='D')})            #Creates dataframe of the range of date values in the "date" column, separated by one day "D". Since there are days of missing information, this makes sure those days are still included in the output.
 breck_df = full_dates.merge(breck_crowds[['date', 'Crowd_Score']], on='date', how='left') \
                      .merge(daily_traffic[daily_traffic['RESORT'] == 'Breckenridge'][['date', 'Daily_Traffic']], on='date', how='left')
 
