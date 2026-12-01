@@ -1,0 +1,200 @@
+
+import pandas as pd
+from datetime import date, timedelta
+
+# --------------------------------
+# USER PREFERENCES
+# --------------------------------
+
+DESTINATION = "Breckenridge, CO"  #Specifies thsat this information is only for Breck
+
+DATE_FLEXIBILITY = "Fixed date"   #Fixed inputs to make a common base for each year 
+TRIP_TYPE = "Day trip"
+CROWD_TOLERANCE = "Low"
+WEATHER_TOLERANCE = "Medium"
+TOP_PRIORITY = "Fewer crowds"
+
+
+# --------------------------------
+# BRECKENRIDGE MONTHLY BASELINE
+# Same scoring system for all years
+# --------------------------------
+
+MONTHLY_BASE = {                 #Takes the average score for each month from the source to create a base, Jan-Dec, 1-12
+    1: 10,                       #Months like December and January will have a higher score because they're snowy months, and so attract more crowds while the summer months have lower
+    2: 10,
+    3: 10,
+    4: 7,
+    5: 5,
+    6: 6,
+    7: 6,
+    8: 6,
+    9: 5,
+    10: 6,
+    11: 8,
+    12: 10
+}
+
+
+# --------------------------------
+# DAY OF WEEK ADJUSTMENTS
+# --------------------------------
+
+WEEKDAY_ADJUSTMENT = {         #Different days of the week will impact the score too, where Fri-Sun will have a higher score (so the adjustment is smaller) while days like Mon take a large chunk off the score because they're less popular
+    0: -3.0,  # Monday
+    1: -4.0,  # Tuesday
+    2: -4.0,  # Wednesday
+    3: -3.0,  # Thursday
+    4: -1.0,  # Friday
+    5: 0.0,   # Saturday
+    6: -1.0   # Sunday
+}
+
+
+# --------------------------------
+# HOLIDAY / SCHOOL BREAK PERIODS
+# --------------------------------
+
+HOLIDAY_PERIODS = [          #Specified holiday periods from each year, different because the starting and ending days don't match up each year
+
+    # 2023
+    (date(2022, 12, 24), date(2023, 1, 2)),     #First column is start dates of the break, second column is end dates
+    (date(2023, 1, 14), date(2023, 1, 16)),
+    (date(2023, 2, 18), date(2023, 2, 20)),
+    (date(2023, 3, 11), date(2023, 4, 2)),
+    (date(2023, 12, 16), date(2023, 12, 31)),
+
+    # 2024
+    (date(2023, 12, 23), date(2024, 1, 2)),
+    (date(2024, 1, 13), date(2024, 1, 15)),
+    (date(2024, 2, 17), date(2024, 2, 19)),
+    (date(2024, 3, 9), date(2024, 3, 31)),
+    (date(2024, 11, 28), date(2024, 12, 1)),
+    (date(2024, 12, 16), date(2025, 1, 2)),
+
+    # 2025
+    (date(2025, 1, 18), date(2025, 1, 20)),
+    (date(2025, 2, 15), date(2025, 2, 17)),
+    (date(2025, 3, 8), date(2025, 3, 30)),
+    (date(2025, 11, 27), date(2025, 11, 30)),
+    (date(2025, 12, 16), date(2026, 1, 2))
+]
+
+HOLIDAY_ADJUSTMENT = 1.5                     #Additional adjustment of 1.5 added to score to signify the slopes are busier during the holidays
+
+
+# --------------------------------
+# CROWD SCORE CALCULATION
+# --------------------------------
+
+def calculate_crowd_score(day):              #Defines the function for finding the crowd score per day
+
+    score = MONTHLY_BASE[day.month]            #Takes the monthly baseline as the initial value
+
+    
+    score += WEEKDAY_ADJUSTMENT[day.weekday()]     #Adds the weekday score adjustment onto the score
+
+   
+    for start, end in HOLIDAY_PERIODS:           # Add holiday adjustment if the date is within one of the holiday periods
+
+        if start <= day <= end:
+            score += HOLIDAY_ADJUSTMENT     #Every day within the break recieves Holiday_Adjustment
+            break
+
+    score = max(1, min(10, score))          #Score cannot go under 1 or above 10; limits the range of scoring
+
+    return round(score, 1)                 #Round to one decimal place, the return of the function
+
+
+# --------------------------------
+# CROWD CATEGORY
+# --------------------------------
+
+def crowd_category(score):         #Defines function for assigning the score descriptive wording 
+
+    if score <= 3:                 #Score is less than or equal to 3, the score is Low
+        return "Low"
+
+    elif score <= 6:               #Score is less than or equal to 6, the score is Moderate
+        return "Moderate"
+
+    elif score <= 8:               #Score is less than or equal to 8, the score is High
+        return "High"
+
+    else:                          #Any other number after 8 and up to 10 (range cap) is considered Very High
+        return "Very High"     
+
+
+# --------------------------------
+# GENERATE DAILY SCORES
+# --------------------------------
+
+daily_data = []                                     #Creates empty list where future data will be compiled 
+
+for YEAR in range(2023, 2026):                      #Sets up the range of dates, from 2023-2025 (range excludes last number, so no 2026)
+
+    current_date = date(YEAR, 1, 1)                 #Start and end dates for the YEAR the loop is currently going through
+    end_date = date(YEAR, 12, 31)
+
+    while current_date <= end_date:                  #Continues the loop for each day until the end date is reached
+
+        score = calculate_crowd_score(current_date)      #Calls the "calculate_crowd_score" function and cycles the current date through it 
+
+        daily_data.append({                           #Append adds a new entry to the list daily_data, and saves all the contained data for that current day
+
+            "Date": current_date,
+            "Year": YEAR,
+            "Month": current_date.strftime("%B"),
+            "Month_Number": current_date.month,
+            "Weekday": current_date.strftime("%A"),
+            "Destination": DESTINATION,
+            "Trip_Type": TRIP_TYPE,
+            "Date_Flexibility": DATE_FLEXIBILITY,
+            "Crowd_Tolerance": CROWD_TOLERANCE,
+            "Weather_Tolerance": WEATHER_TOLERANCE,
+            "Top_Priority": TOP_PRIORITY,
+            "Crowd_Score": score,
+            "Crowd_Category": crowd_category(score)
+        })
+
+        current_date += timedelta(days=1)         #Makes the next step to be exactly one day so no day is missed
+
+
+# --------------------------------
+# CREATE COMBINED DATAFRAME
+# --------------------------------
+
+daily_df = pd.DataFrame(daily_data)               #Converts the daily_data list into a pandas dataframe (more like a spreadsheet format)
+
+daily_df["Date"] = pd.to_datetime(daily_df["Date"])     #Converts the dates into datetime format (Year-month-day)
+
+daily_df = daily_df.sort_values(                         #Sorts dates into chronological order so they're not jumbled
+    "Date"
+).reset_index(drop=True)
+
+
+# --------------------------------
+# SAVE ONE COMBINED CSV
+# --------------------------------
+
+daily_df.to_csv(                               #Saves all info as one csv file
+    "breck_crowds_daily_2023_2025.csv",
+    index=False
+)
+
+
+# --------------------------------
+# DISPLAY RESULTS
+# --------------------------------
+
+print("\nBRECKENRIDGE DAILY CROWD SCORES 2023-2025")
+
+print(daily_df.to_string(index=False))
+
+print("\nTOTAL DAYS RECORDED:")
+print(len(daily_df))
+
+print("\nDAYS RECORDED PER YEAR:")
+print(daily_df.groupby("Year")["Crowd_Score"].count())
+
+print("\nCSV FILE SUCCESSFULLY GENERATED!")
