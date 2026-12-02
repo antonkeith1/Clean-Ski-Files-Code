@@ -16,8 +16,8 @@ breck_crowds['date'] = pd.to_datetime(breck_crowds['Date'])           #Makes a "
 # Align on full date range so missing traffic days (e.g., Jan–Apr 2024) remain visible as gaps
 full_dates = pd.DataFrame({'date': pd.date_range('2023-01-01', '2025-12-31', freq='D')})            #Creates dataframe of the range of date values in the "date" column, separated by one day "D". Since there are days of missing information, this makes sure those days are still included in the output.
 breck_df = full_dates.merge(breck_crowds[['date', 'Crowd_Score']], on='date', how='left') \
-                     .merge(daily_traffic[daily_traffic['RESORT'] == 'Breckenridge'][['date', 'Daily_Traffic']], on='date', how='left')
-
+                     .merge(daily_traffic[daily_traffic['RESORT'] == 'Breckenridge'][['date', 'Daily_Traffic']], on='date', how='left')    #Creates one big dataframe with combined date and crowd data
+                                                                                                                                           #Rows are amtched based on date, and "left" makes sure missing crowd information doesn't make dates go missing
 # Dual y-axis plot
 plt.rcParams['figure.dpi'] = 150
 plt.rcParams['font.sans-serif'] = 'DejaVu Sans'
