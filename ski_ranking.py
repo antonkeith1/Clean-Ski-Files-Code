@@ -14,10 +14,10 @@ import numpy as np
 import pandas as pd
 import requests
 
-DATE = "2026-12-05"  # the only user input: the day to check
+DATE = "2026-12-04"  # the only user input: the day to check
 
 # each traffic score point cancels 0.5 inch of snow in the ranking
-TRAFFIC_WEIGHT = 0.5
+TRAFFIC_WEIGHT = 0.5  
 HEAVY_SNOW_IN = 4.0  # 4 inches or more counts as heavy snow
 CM_PER_IN = 2.54  # centimeters in one inch
 # inches of snow per mm of water, assuming a 10 to 1 snow-to-water ratio
