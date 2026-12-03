@@ -1,10 +1,3 @@
-# MCEN 1030 Python Rulebook (paste this before any request)
-
-Source: https://jeremy-koch.github.io/MCEN1030/ (read 2026-11-29). Python only.
-
-## 0. Your instructions
-
-
 **Hard rule: this file is a whitelist.** If a function, method, keyword,
 package or syntax pattern is not listed in Part A or Part B, do not use it,
 even if it is basic Python or cleaner. Do not assume something is allowed
