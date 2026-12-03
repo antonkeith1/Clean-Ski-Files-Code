@@ -48,9 +48,9 @@ def date_info(date_text):
     """
     starts = ["2026-11-", "2026-12-", "2027-01-", "2027-02-", "2027-03-",
               "2027-04-"]
-    months = [11, 12, 1, 2, 3, 4]
-    lengths = [30, 31, 31, 28, 31, 30]
-    count = 0
+    months = [11, 12, 1, 2, 3, 4]  #  gives the months that are allowed in the code
+    lengths = [30, 31, 31, 28, 31, 30]  # sets the lenghts for them
+    count = 0  # calculating the day of the wek from the date using a counting system
     for m in range(6):
         for day in range(1, lengths[m] + 1):
             day_text = str(day)
@@ -173,7 +173,8 @@ def traffic_score(days, month, weekday, forecast_snow):
     slope, intercept = np.polyfit(past_snow, np.array(compared), 1)
 
     snow = np.clip(forecast_snow, 0, past_snow.max())
-    predicted = normals.loc[month, weekday] * (slope * snow + intercept)
+    predicted = normals.loc[month, weekday] * (slope * snow + intercept)  # VERY IMPORTANT LINE/ sets the prediction for the traffic using the slope from the traffic data vs snow data
+  
     busiest = table["vehicles"].max()
     return np.clip(10 * predicted / busiest, 0, 10)
 
