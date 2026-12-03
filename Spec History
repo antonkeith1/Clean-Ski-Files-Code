@@ -1,34 +1,34 @@
 # Spec History: Ski Day Ranking
 Team: Anton, Pilar, Laila
-Summary written: [today's date], from commits and saved specs/prompts
+Summary written: 12/02/26, from commits and saved specs/prompts
 
 ## Version 1: Proposal (11/05/2006)
-- Question:  Whats the Best location to Ski that day basied on how far user is willing to drive
+- Question:  What's the best location to ski that day basied on how far user is willing to drive
 - Inputs: Temp and Precipation Data, users locations
 - Outputs: Amount of snow on the ground at as many ski locations as we can predict
 - Data planned: [ ]
-- Core goals: Predict Snow Fall and Predict Traffic
-- Stretch goals: create an app with a user friendly interface that gives the user the best ski loaction for that day baised off current conditions
+- Core goals: Predict Snow Fall and Traffic
+- Stretch goals: create an app with a user friendly interface that gives the user the best ski loaction for that day based off current conditions
 
 - Saved file:
 
 ## Version 2: First working code (11/18/2026)
-- Changed: went away from the idea of predicting the snow fall and instead went to the user imputing the ski conditaions that dat 
-- Why: predicing weather is a complex process and there are already serivies that do this better than we do it. 
-- What didn't work: Our guesses had far to many viarbales that added to a combided error that was too high
+- Changed: went away from the idea of predicting the snow fall and instead went to the user imputing the ski conditaions that day 
+- Why: predicing weather is a complex process and there are already services that do this better than we do it. 
+- What didn't work: Our guesses had far too many variables that added to a combided error that was too high
 - Saved file / commit: [ ]
 
 ## Version 3: Ranking version (11/29/2026)
-- Changed: Instead of the user imputing as little or as much data as they want, our code now pulls data straight from open meteo weather. 
+- Changed: Instead of the user inputing as little or as much data as they want, our code now pulls data straight from Open Meteo weather data 
 This makes it so that the snow forecast prediction is much more accurate. We also choose the 4 locations for our code instead of using as many as possible. These four locations had both snow and traffic data. With one the resort is essentially useless in the code. 
 
-- Why: less user imput is better and its also more precise when pulling straight from open meteo. 
-- Added: PULLING DATA STRAIGHT FROM OPEN METEO (WEATHER SOURCE)
-  - Cut: USER IMPUING SNOW DATA/ MORE THAN 4 SKI LOCATIONS TO CHOOSE FROM
+- Why: less user imput is better and its also more precise when pulling straight from Open Meteo. 
+- Added: Pulling data straight from Open Metoe (weather source)
+  - Cut: User inputing snow data / more than 4 ski locations to choose from
 - Saved file:  
 
-## Final (12/02/2026)
-- Changed: in previus codes, the traffic was used as a tie breaker instead of a key factor in deciding which locaiton to ski at. now the code weights the traffic along with the snow ammounts to give the user the best prediction for where the best day of skiing is going to be 
+## Final Version (12/02/2026)
+- Changed: in previus codes, the traffic was used as a tie breaker instead of a key factor in deciding which locaiton to ski at. Now the code weighs the traffic along with the snow ammounts to give the user the best prediction for where the best day of skiing is going to be 
 - Why: Its not as often that a tie breaker is going to happen, and traffic is deffinilty more important. Most skiers would not be willing to drive through extreme traffic for just a little more snow.  Now the code weights both snow and traffic when deciding which location is the best to ski at for that day. 
 - FILE NAME: ski_ranking.py
 
