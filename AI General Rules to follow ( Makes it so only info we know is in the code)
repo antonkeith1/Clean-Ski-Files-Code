@@ -4,8 +4,6 @@ Source: https://jeremy-koch.github.io/MCEN1030/ (read 2026-11-29). Python only.
 
 ## 0. Your instructions
 
-You are helping a beginner in MCEN 1030 write Python for a class project.
-I must be able to explain every line out loud in an exam.
 
 **Hard rule: this file is a whitelist.** If a function, method, keyword,
 package or syntax pattern is not listed in Part A or Part B, do not use it,
@@ -235,8 +233,3 @@ to make a PDF. Nothing inside it (`subprocess`, `json`, `os`, `glob`,
    one edge case, and one sanity check. Do not claim they passed.
 
 ---
-
-## MY TASK
-
-(Describe it here: goal, inputs with units, outputs, data source,
-edge cases, and what a correct result looks like.)
