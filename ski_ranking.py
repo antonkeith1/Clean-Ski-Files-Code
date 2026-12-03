@@ -1,3 +1,8 @@
+# FILES TO UPLOAD to the Colab Files panel before running this code:
+#   1. Traffic_2023-2025_combined.csv
+#   2. ski_snowfall_2023_2025 CVS.csv
+# The file names must match exactly.
+
 """Rank four ski areas from best to worst for one date.
 
 How it works:
@@ -31,8 +36,9 @@ SNOW_COLUMNS = ["Loveland_snowfall_mm", "Breckenridge_snowfall_mm",
                 "Vail_snowfall_mm", "Winter_Park_snowfall_mm"]
 DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
              "Friday", "Saturday"]
-BASE_URL = ("https://raw.githubusercontent.com/antonkeith1/SKI-FINAL/"
-            + "0348bdd10503b2450c32c744849b0793a604ce01/")
+# Upload both CSV files to the Colab Files panel before running.
+TRAFFIC_FILE = "Traffic_2023-2025_combined.csv"
+SNOW_FILE = "ski_snowfall_2023_2025 CVS.csv"
 
 
 def date_info(date_text):
@@ -94,8 +100,8 @@ def load_data():
     Returns the traffic table, the snow table and row_of, which says
     what row of the snow table each date is on.
     """
-    traffic = pd.read_csv(BASE_URL + "Traffic_2023-2025_combined.csv")
-    snow = pd.read_csv(BASE_URL + "ski_snowfall_2023_2025%20CVS.csv")
+    traffic = pd.read_csv(TRAFFIC_FILE)
+    snow = pd.read_csv(SNOW_FILE)
 
     total = 0
     good = traffic["HOUR0"] >= 0
